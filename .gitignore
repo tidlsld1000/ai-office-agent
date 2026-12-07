@@ -1,0 +1,36 @@
+# API keys and secrets
+.env
+.env.*
+!.env.example
+secrets.toml
+credentials.json
+service_account.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Jupyter and Colab
+.ipynb_checkpoints/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+chroma_db/
+
+# Generated files
+logs/
+outputs/
+backups/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
