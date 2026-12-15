@@ -4,7 +4,10 @@ import os
 import pandas as pd
 import streamlit as st
 
-from office_agent import OfficeAgent
+import json
+
+from office_agent_v11 import OfficeAgentV11
+from multi_ai_engine import MODELS, AIProviderError
 from office_export import (
     export_txt,
     export_markdown,
@@ -39,28 +42,6 @@ TASK_LABELS = {
 }
 
 
-def read_api_key():
-
-    key = (
-        os.environ.get("GEMINI_API_KEY")
-        or os.environ.get("GOOGLE_API_KEY")
-    )
-
-    if key:
-        return key
-
-    try:
-
-        return (
-            st.secrets.get("GEMINI_API_KEY")
-            or st.secrets.get("GOOGLE_API_KEY")
-        )
-
-    except Exception:
-
-        return None
-
-
 defaults = {
 
     "result": None,
@@ -69,7 +50,8 @@ defaults = {
 
     "total_api_calls": 0,
 
-    "last_error": None
+    "last_error": None,
+    "total_tokens": 0
 }
 
 for name, value in defaults.items():
@@ -79,10 +61,10 @@ for name, value in defaults.items():
         st.session_state[name] = value
 
 
-st.title("🤖 AI Office Agent")
+st.title("🤖 AI Office Agent V1.1")
 
 st.caption(
-    "V1.0 MVP | AI 기반 업무 자동화 서비스"
+    "V1.1 | GPT · Gemini · Python 업무 자동화"
 )
 
 st.write(
@@ -99,32 +81,60 @@ with st.sidebar:
 
     st.header("서비스 설정")
 
-    model = st.selectbox(
-        "Gemini 모델",
-        [
-            "gemini-flash-lite-latest",
-            "gemini-2.5-flash-lite",
-            "gemini-flash-latest"
-        ]
+    provider = st.radio(
+        "실행 모드",
+        ["OPENAI", "GEMINI", "LOCAL"],
+        format_func=lambda value: {
+            "OPENAI": "OpenAI GPT",
+            "GEMINI": "Google Gemini",
+            "LOCAL": "Python LOCAL (API 비용 없음)"
+        }[value],
+        key="provider_v11"
     )
 
-    configured_key = read_api_key()
+    model = None
+    api_key = None
+    allow_fallback = False
+    max_retries = 0
 
-    if configured_key:
+    if provider == "LOCAL":
 
-        st.success("API Key 설정 완료")
-
-        api_key = configured_key
+        st.success("외부 AI API 사용 안 함")
+        st.caption("CSV 및 XLSX 데이터 분석 전용")
 
     else:
 
+        model = st.selectbox(
+            "AI 모델",
+            MODELS[provider],
+            key="model_" + provider
+        )
+
         api_key = st.text_input(
-            "Gemini API Key",
-            type="password"
+            provider + " API Key",
+            type="password",
+            key="key_" + provider
+        ).strip()
+
+        st.caption(
+            "본인의 API Key를 입력하세요. "
+            "소스 및 결과 파일에 저장하지 않습니다."
+        )
+
+        max_retries = st.selectbox(
+            "서버 오류 최대 재시도",
+            [0, 1, 2],
+            index=2
+        )
+
+        allow_fallback = st.checkbox(
+            "동일 제공업체 내 대체 모델 허용",
+            key="fallback_" + provider
         )
 
         st.caption(
-            "API Key는 소스 코드에 저장하지 않습니다."
+            "재시도 및 모델 전환은 "
+            "추가 비용을 발생시킬 수 있습니다."
         )
 
     st.divider()
@@ -154,6 +164,7 @@ with st.sidebar:
         st.session_state.completed_tasks = 0
 
         st.session_state.total_api_calls = 0
+        st.session_state.total_tokens = 0
 
         st.rerun()
 
@@ -162,7 +173,7 @@ with st.sidebar:
 # 사용 현황
 # ==========================================
 
-a, b, c, d = st.columns(4)
+a, b, c, d, e = st.columns(5)
 
 a.metric("지원 업무", 7)
 
@@ -178,6 +189,11 @@ d.metric(
     st.session_state.total_api_calls
 )
 
+e.metric(
+    "확인된 사용 토큰",
+    st.session_state.total_tokens
+)
+
 
 # ==========================================
 # 업무 요청
@@ -188,12 +204,14 @@ st.divider()
 st.subheader("업무 요청")
 
 selected_task = st.selectbox(
-
     "업무 유형",
-
-    options=list(TASK_LABELS),
-
-    format_func=lambda key: TASK_LABELS[key]
+    options=(
+        ["DATA_ANALYSIS"]
+        if provider == "LOCAL"
+        else list(TASK_LABELS)
+    ),
+    format_func=lambda key: TASK_LABELS[key],
+    key="task_" + provider
 )
 
 uploaded = st.file_uploader(
@@ -237,16 +255,50 @@ with st.expander("업무 요청 예시"):
         """
     )
 
-consent = st.checkbox(
+if provider == "LOCAL":
 
-    "입력한 요청과 첨부 자료에서 추출된 내용이 "
-    "Gemini API로 전송되는 것에 동의합니다."
-)
+    consent = False
+
+    st.info(
+        "Python LOCAL 모드: "
+        "자료를 외부 AI API로 전송하지 않습니다. "
+        "웹 서버에서 파일을 처리합니다."
+    )
+
+else:
+
+    consent = st.checkbox(
+        "업무 요청 및 첨부 자료에서 추출된 내용이 "
+        + provider
+        + " API로 전송되는 것에 동의합니다.",
+        key="consent_" + provider
+    )
 
 st.caption(
     "개인정보, 회사 기밀 및 민감한 문서는 "
     "업로드하지 마세요."
 )
+
+initial_balance = None
+
+if uploaded is not None and uploaded.name.lower().endswith(
+    (".csv", ".xlsx")
+):
+
+    with st.expander("자동매매 분석 추가 설정"):
+
+        use_initial = st.checkbox(
+            "초기 잔액 직접 입력"
+        )
+
+        if use_initial:
+
+            initial_balance = st.number_input(
+                "초기 잔액",
+                min_value=0.01,
+                value=1000.0,
+                step=100.0
+            )
 
 run_button = st.button(
 
@@ -268,13 +320,22 @@ if run_button:
 
         st.warning("업무 요청을 입력해주세요.")
 
-    elif not consent:
+    elif provider != "LOCAL" and not consent:
 
         st.warning("API 데이터 전송 동의가 필요합니다.")
 
-    elif not api_key:
+    elif provider != "LOCAL" and not api_key:
 
-        st.warning("Gemini API Key를 입력해주세요.")
+        st.warning(provider + " API Key를 입력해주세요.")
+
+    elif provider == "LOCAL" and (
+        uploaded is None
+        or not uploaded.name.lower().endswith(
+            (".csv", ".xlsx")
+        )
+    ):
+
+        st.warning("LOCAL 모드는 CSV 또는 XLSX 파일이 필요합니다.")
 
     elif uploaded is not None and uploaded.size > 10 * 1024 * 1024:
 
@@ -288,9 +349,12 @@ if run_button:
 
             with st.spinner("AI가 업무를 처리하고 있습니다..."):
 
-                agent = OfficeAgent(
+                agent = OfficeAgentV11(
+                    provider=provider,
                     api_key=api_key,
-                    model=model
+                    model=model,
+                    max_retries=max_retries,
+                    allow_fallback=allow_fallback
                 )
 
                 result = agent.run(
@@ -313,7 +377,9 @@ if run_button:
                         None
                         if selected_task == "AUTO"
                         else selected_task
-                    )
+                    ),
+                    consent=consent,
+                    initial_balance=initial_balance
                 )
 
                 st.session_state.result = result
@@ -322,12 +388,37 @@ if run_button:
 
                     st.session_state.completed_tasks += 1
 
+        except AIProviderError as error:
+
+            status = error.status_code
+
+            advice = {
+                400: "요청 형식 및 모델 설정을 확인하세요.",
+                401: "API Key 인증을 확인하세요.",
+                403: "API 권한을 확인하세요.",
+                404: "모델 접근 권한을 확인하세요.",
+                429: "결제 잔액 및 요청 한도를 확인하세요.",
+                500: "AI 서버 오류가 발생했습니다.",
+                502: "AI 서버 연결 오류가 발생했습니다.",
+                503: "AI 서버가 일시적으로 혼잡합니다.",
+                504: "AI 서버 응답 시간이 초과되었습니다."
+            }
+
+            st.session_state.last_error = (
+                f"{provider} 업무 처리 실패 | "
+                f"HTTP {status} | "
+                + advice.get(
+                    status,
+                    "API 연결 또는 응답 형식을 확인하세요."
+                )
+            )
+
         except Exception as error:
 
             st.session_state.last_error = (
-                "업무 처리에 실패했습니다. "
-                "API 설정, 사용량 및 파일 형식을 확인하세요. "
-                f"오류 유형: {type(error).__name__}"
+                "업무 처리 실패 | "
+                f"오류 유형: {type(error).__name__} | "
+                "파일 형식 및 업무 설정을 확인하세요."
             )
 
         finally:
@@ -336,7 +427,14 @@ if run_button:
 
                 st.session_state.total_api_calls += agent.api_calls
 
-                agent.client.close()
+                st.session_state.total_tokens += (
+                    agent.usage()["total_tokens"]
+                )
+
+                try:
+                    agent.close()
+                except Exception:
+                    pass
 
         st.rerun()
 
@@ -395,17 +493,32 @@ if result:
         )
 
         st.caption(
-            "사용 모델: " +
-            result.get("model", "")
+            "제공업체: "
+            + result.get("provider", "")
+            + " | 사용 모델: "
+            + str(result.get("model") or "Python LOCAL")
+        )
+
+        usage = result.get("usage", {})
+
+        st.caption(
+            "입력 토큰: "
+            + str(usage.get("input_tokens", 0))
+            + " | 출력 토큰: "
+            + str(usage.get("output_tokens", 0))
+            + " | 전체 토큰: "
+            + str(usage.get("total_tokens", 0))
         )
 
         output = result["output"]
 
-        result_tab, data_tab, download_tab = st.tabs([
+        result_tab, data_tab, advanced_tab, download_tab = st.tabs([
 
             "AI 업무 결과",
 
             "데이터 분석",
+
+            "심화 분석 및 그래프",
 
             "결과 다운로드"
         ])
@@ -487,9 +600,181 @@ if result:
 
                             st.bar_chart(values)
 
+        with advanced_tab:
+
+            advanced = result.get("advanced_analysis")
+
+            if not advanced:
+
+                st.info("심화 분석 자료가 없습니다.")
+
+            else:
+
+                for sheet, stats in advanced["sheets"].items():
+
+                    st.subheader(sheet)
+
+                    a, b, c = st.columns(3)
+
+                    a.metric("전체 행", stats["rows"])
+                    b.metric("결측치", stats["missing_values"])
+                    c.metric("중복 행", stats["duplicate_rows"])
+
+                    for analysis in stats["specialized_analysis"]:
+
+                        kind = analysis["analysis_type"]
+
+                        labels = {
+                            "SALES": "기업 매출 분석",
+                            "SAFETY": "산업안전 분석",
+                            "TRADING": "자동매매 성과 분석"
+                        }
+
+                        st.subheader(labels.get(kind, kind))
+
+                        if analysis.get("status") == "INVALID_PNL_DATA":
+
+                            st.warning("유효하지 않은 손익 데이터가 있습니다.")
+                            continue
+
+                        if kind == "SALES":
+
+                            metrics = [
+                                ("전체 매출", "total_sales"),
+                                ("전체 비용", "total_cost"),
+                                ("전체 이익", "total_profit"),
+                                ("이익률 (%)", "profit_margin_pct"),
+                                ("목표 달성률 (%)", "target_achievement_pct")
+                            ]
+
+                        elif kind == "SAFETY":
+
+                            metrics = [
+                                ("교육 이수율 (%)", "training_completion_pct"),
+                                ("사고 관측 비율 (%)", "accidents_per_100_observations"),
+                                ("점검·사고 상관계수", "inspection_accident_correlation")
+                            ]
+
+                            st.json(analysis.get("totals", {}))
+
+                            for note in analysis.get("notes", []):
+
+                                st.caption(note)
+
+                        else:
+
+                            metrics = [
+                                ("거래 횟수", "trades"),
+                                ("승률 (%)", "win_rate_pct"),
+                                ("순손익", "net_profit"),
+                                ("수익률 (%)", "return_pct"),
+                                ("Profit Factor", "profit_factor"),
+                                ("MDD (%)", "mdd_pct"),
+                                ("최대 연속 손실", "max_consecutive_losses"),
+                                ("전체 수수료", "total_fees")
+                            ]
+
+                            st.caption(
+                                "MDD는 청산 후 잔액 기준입니다. "
+                                "초기 잔액 및 거래 순서에 따라 달라집니다."
+                            )
+
+                        cols = st.columns(3)
+
+                        for i, (label, key) in enumerate(metrics):
+
+                            value = analysis.get(key)
+
+                            cols[i % 3].metric(
+                                label,
+                                "산출 불가"
+                                if value is None
+                                else f"{value:,.4f}".rstrip("0").rstrip(".")
+                            )
+
+                        for group in [
+                            "by_month",
+                            "by_department",
+                            "by_site",
+                            "by_direction"
+                        ]:
+
+                            rows = analysis.get(group)
+
+                            if not rows:
+                                continue
+
+                            frame = pd.DataFrame(rows)
+
+                            dimension = group.removeprefix("by_")
+
+                            st.write(group)
+
+                            st.dataframe(
+                                frame,
+                                width="stretch"
+                            )
+
+                            if dimension in frame.columns:
+
+                                chart_columns = [
+                                    name for name in [
+                                        "sales", "cost", "profit",
+                                        "accidents", "near_misses",
+                                        "sum"
+                                    ]
+                                    if name in frame.columns
+                                ]
+
+                                if chart_columns:
+
+                                    chart_data = frame.set_index(
+                                        dimension
+                                    )[chart_columns]
+
+                                    st.bar_chart(chart_data)
+
+                    if stats["numeric_statistics"]:
+
+                        st.write("심화 수치 통계")
+
+                        st.dataframe(
+                            pd.DataFrame(
+                                stats["numeric_statistics"]
+                            ),
+                            width="stretch"
+                        )
+
+                    if stats["correlation"]:
+
+                        st.write("변수 간 상관관계")
+
+                        st.dataframe(
+                            pd.DataFrame(
+                                stats["correlation"]
+                            ),
+                            width="stretch"
+                        )
+
+                        st.caption(
+                            "상관관계는 인과관계를 의미하지 않습니다."
+                        )
+
         with download_tab:
 
-            a, b, c = st.columns(3)
+            a, b, c, d = st.columns(4)
+
+            d.download_button(
+                "JSON 다운로드",
+                data=json.dumps(
+                    result,
+                    ensure_ascii=False,
+                    indent=2,
+                    allow_nan=False
+                ).encode("utf-8"),
+                file_name="AI_Office_Result.json",
+                mime="application/json"
+            )
 
             a.download_button(
 
@@ -531,7 +816,7 @@ if result:
 st.divider()
 
 st.caption(
-    "AI Office Agent V1.0 MVP | "
+    "AI Office Agent V1.1 | "
     "Developed by 인태준 | "
     "Simulation & Draft Only"
 )

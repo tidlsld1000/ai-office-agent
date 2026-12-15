@@ -33,3 +33,38 @@ Writer 및 Trust 엔진은 웹 앱과 미연결 상태입니다.
 ## 프로젝트 기획서
 
 [AI Office Agent 기획서](docs/AI_Office_Agent_Proposal.pdf)
+
+
+---
+
+## V1.1 Update
+
+### Multi-provider AI Office Agent
+
+- OpenAI GPT and Google Gemini support
+- Python LOCAL data analysis without AI API calls
+- Provider-specific model selection
+- Bounded server-error retries
+- Optional same-provider model fallback
+- API request and token usage tracking
+- Advanced sales, safety and trading analysis
+- Aggregated tables and charts
+- TXT, Markdown, DOCX and JSON exports
+- User-provided API keys
+- Explicit consent before external AI requests
+
+### Security and limitations
+
+- Draft generation and data analysis only
+- No external execution or mutation
+- No automatic cross-provider data transfer
+- API keys are not included in release files
+- Production security approval remains incomplete
+- LOCAL mode processes files on the web server
+
+### Run locally
+
+    pip install -r requirements.txt
+    streamlit run app.py
+
+Developer: 인태준
