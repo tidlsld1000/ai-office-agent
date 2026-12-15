@@ -12,25 +12,21 @@ __pycache__/
 *.pyo
 .venv/
 venv/
-
 # Jupyter and Colab
 .ipynb_checkpoints/
-
 # Database
 *.db
 *.sqlite
 *.sqlite3
 chroma_db/
-
 # Generated files
 logs/
 outputs/
 backups/
-
 # IDE
 .vscode/
 .idea/
-
 # Operating system
 .DS_Store
 Thumbs.db
+.streamlit/secrets.toml
