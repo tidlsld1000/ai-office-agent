@@ -1,70 +1,98 @@
-# AI Office Agent V1.0 MVP
+# AI Office Agent V1.2
 
-AI 기반 업무 자동화 웹 서비스
+AI 기반 업무 자동화 및 Python 데이터 분석 프로젝트입니다.
 
-## 주요 기능
+개발자: 인태준
 
-- 자연어 업무 분류 및 자동 도구 선택
-- PDF, DOCX, TXT 문서 처리
-- CSV, XLSX 데이터 분석
-- 문서 요약 및 보고서 작성
-- 이메일 초안 및 업무 계획 작성
-- TXT, Markdown, Word 다운로드
+## 서비스
+
+https://ai-office-agent-itj.streamlit.app/
+
+## 실행 모드
+
+- OpenAI GPT
+- Google Gemini
+- Python LOCAL
+
+Python LOCAL 모드는 외부 생성형 AI API를 호출하지 않습니다.
+규칙 기반 문서 처리와 Python 데이터 분석을 수행합니다.
+웹 서버에서 처리되므로 사용자 PC에서만 실행되는 것은 아닙니다.
+
+## 지원 업무
+
+1. 문서 요약
+2. 문서 분석
+3. 업무 보고서 작성
+4. 이메일 초안 작성
+5. 텍스트 분류
+6. 데이터 분석
+7. 업무 계획 작성
+
+## V1.2 주요 변경 사항
+
+- LOCAL 업무 유형 7개 지원
+- 규칙 기반 자동 업무 선택
+- Excel 및 CSV 데이터 분석 개선
+- 목표 매출 열 별칭 자동 인식
+- 연월별 매출 및 이익 성장률 계산
+- 한글 데이터 분석 보고서 생성
+- 매출, 산업안전, 거래 데이터 그래프 생성
+- TXT, Markdown, Word, PDF, JSON 다운로드
+- PNG 그래프 다운로드
+- 외부 AI 전송 동의 확인
+- 기존 GPT 및 Gemini 실행 모드 유지
+
+## 지원 파일
+
+PDF, DOCX, TXT, CSV, XLSX
+
+최대 업로드 크기: 10MB
+
+이미지 기반 스캔 PDF의 OCR 처리는 지원하지 않습니다.
 
 ## 실행 방법
 
-1. pip install -r requirements.txt
-2. streamlit run app.py
-
-Gemini API Key 설정이 필요합니다.
-
-## 안전 정책
-
-사용자 검토용 초안 생성 전용입니다.
-실제 이메일 발송 및 시스템 변경은 불가합니다.
-입력 자료는 동의 후 Gemini API로 전송됩니다.
-Writer 및 Trust 엔진은 웹 앱과 미연결 상태입니다.
-운영 수준의 보안 검증은 미완료 상태입니다.
-
-## 개발자
-
-인태준
-
-## 프로젝트 기획서
-
-[AI Office Agent 기획서](docs/AI_Office_Agent_Proposal.pdf)
-
-
----
-
-## V1.1 Update
-
-### Multi-provider AI Office Agent
-
-- OpenAI GPT and Google Gemini support
-- Python LOCAL data analysis without AI API calls
-- Provider-specific model selection
-- Bounded server-error retries
-- Optional same-provider model fallback
-- API request and token usage tracking
-- Advanced sales, safety and trading analysis
-- Aggregated tables and charts
-- TXT, Markdown, DOCX and JSON exports
-- User-provided API keys
-- Explicit consent before external AI requests
-
-### Security and limitations
-
-- Draft generation and data analysis only
-- No external execution or mutation
-- No automatic cross-provider data transfer
-- API keys are not included in release files
-- Production security approval remains incomplete
-- LOCAL mode processes files on the web server
-
-### Run locally
+Python 3.10 이상 환경을 준비합니다.
 
     pip install -r requirements.txt
     streamlit run app.py
 
-Developer: 인태준
+Linux 배포 환경에서는 packages.txt의 한글 글꼴 패키지가
+필요할 수 있습니다.
+
+GPT 및 Gemini 모드는 사용자 API Key와 외부 데이터 전송
+동의가 필요합니다. API 사용 비용이 발생할 수 있습니다.
+
+LOCAL 모드는 외부 AI API Key가 필요하지 않습니다.
+
+## 검증 현황
+
+STEP04-B-R3까지 누적 성공 검사: 456개
+
+- 개발 환경 구축: 59개
+- LOCAL 업무 엔진: 86개
+- 문서 및 그래프 생성: 106개
+- Streamlit 통합 준비: 51개
+- Streamlit 통합 및 복구: 154개
+
+위 수치는 단계별 성공 검사의 합계이며,
+서로 다른 독립 테스트 456개를 의미하지는 않습니다.
+
+V1.2 실제 클라우드 파일 업로드 및 다운로드,
+GPT와 Gemini 실제 API 재검증은 배포 후 수행합니다.
+
+## 안전 및 제한 사항
+
+- 이메일 실제 발송 미지원
+- 외부 파일 삭제 및 시스템 변경 미지원
+- 자동 생성 결과는 담당자 검토 필요
+- LOCAL 문서 작성은 규칙 및 템플릿 기반
+- 생성형 AI와 동일한 추론 품질을 보장하지 않음
+- 민감한 개인정보 및 기밀 문서 업로드 주의
+- 실제 운영 승인 및 전체 보안 검증은 완료되지 않음
+
+Simulation and Draft Only.
+
+## 프로젝트 기획서
+
+[AI Office Agent Proposal](docs/AI_Office_Agent_Proposal.pdf)

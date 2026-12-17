@@ -7,12 +7,145 @@ import streamlit as st
 import json
 
 from office_agent_v11 import OfficeAgentV11
+from local_task_engine_v12 import LocalTaskEngineV12
+from local_report_export_v12 import (
+    generate_charts,
+    build_downloads
+)
+import inspect
 from multi_ai_engine import MODELS, AIProviderError
 from office_export import (
     export_txt,
     export_markdown,
     export_docx
 )
+
+
+
+
+def render_v12_downloads(result):
+
+    try:
+
+        # STEP03 엔진의 실제 반환 구조 사용
+        # 그래프를 중복 생성하지 않습니다.
+
+        bundle = build_downloads(result)
+
+        files = bundle["files"]
+        charts = bundle["charts"]
+
+        if not isinstance(files, dict):
+
+            raise TypeError("Invalid files structure")
+
+        if not isinstance(charts, list):
+
+            raise TypeError("Invalid charts structure")
+
+        labels = {
+            "report.txt": "TXT 다운로드",
+            "report.md": "Markdown 다운로드",
+            "report.docx": "Word 다운로드",
+            "report.pdf": "PDF 다운로드",
+            "analysis.json": "JSON 다운로드"
+        }
+
+        mime_types = {
+            "report.txt": "text/plain",
+            "report.md": "text/markdown",
+            "report.docx": (
+                "application/vnd.openxmlformats-"
+                "officedocument.wordprocessingml.document"
+            ),
+            "report.pdf": "application/pdf",
+            "analysis.json": "application/json"
+        }
+
+        if set(files) != set(labels):
+
+            raise ValueError("Invalid document file set")
+
+        for name, raw in files.items():
+
+            if not isinstance(raw, bytes) or not raw:
+
+                raise TypeError("Invalid document bytes")
+
+        for chart in charts:
+
+            if not isinstance(chart, dict):
+
+                raise TypeError("Invalid chart structure")
+
+            if not isinstance(chart["png"], bytes):
+
+                raise TypeError("Invalid PNG bytes")
+
+            if not chart["png"].startswith(
+                bytes.fromhex("89504e470d0a1a0a")
+            ):
+
+                raise ValueError("Invalid PNG header")
+
+        st.subheader("문서 다운로드")
+
+        for index, (name, raw) in enumerate(files.items()):
+
+            st.download_button(
+                label=labels[name],
+                data=raw,
+                file_name=name,
+                mime=mime_types[name],
+                key=f"v12_document_{index}"
+            )
+
+        if charts:
+
+            st.subheader("자동 생성 그래프")
+
+            for index, chart in enumerate(charts):
+
+                st.image(
+                    chart["png"],
+                    caption=chart["title"]
+                )
+
+                original = chart.get("original_rows")
+                displayed = chart.get("displayed_rows")
+
+                if (
+                    original is not None
+                    and displayed is not None
+                    and displayed < original
+                ):
+
+                    st.caption(
+                        f"전체 {original}개 중 "
+                        f"{displayed}개 표시"
+                    )
+
+                if chart.get("label_mode") == "INDEX":
+
+                    st.caption(
+                        "한글 글꼴 미설치로 "
+                        "그래프에 숫자 인덱스를 표시합니다."
+                    )
+
+                st.download_button(
+                    label="PNG 다운로드",
+                    data=chart["png"],
+                    file_name=chart["filename"],
+                    mime="image/png",
+                    key=f"v12_chart_{index}"
+                )
+
+    except Exception as error:
+
+        st.error(
+            "V1.2 문서 생성 오류: "
+            + type(error).__name__
+        )
 
 
 st.set_page_config(
@@ -61,10 +194,10 @@ for name, value in defaults.items():
         st.session_state[name] = value
 
 
-st.title("🤖 AI Office Agent V1.1")
+st.title("🤖 AI Office Agent V1.2")
 
 st.caption(
-    "V1.1 | GPT · Gemini · Python 업무 자동화"
+    "V1.2 | GPT · Gemini · Python 업무 자동화"
 )
 
 st.write(
@@ -89,7 +222,7 @@ with st.sidebar:
             "GEMINI": "Google Gemini",
             "LOCAL": "Python LOCAL (API 비용 없음)"
         }[value],
-        key="provider_v11"
+        key="provider_v12"
     )
 
     model = None
@@ -100,7 +233,8 @@ with st.sidebar:
     if provider == "LOCAL":
 
         st.success("외부 AI API 사용 안 함")
-        st.caption("CSV 및 XLSX 데이터 분석 전용")
+        st.caption("7가지 업무 지원 | 규칙 기반 처리")
+        st.caption("API Key 및 외부 AI API 불필요")
 
     else:
 
@@ -205,12 +339,12 @@ st.subheader("업무 요청")
 
 selected_task = st.selectbox(
     "업무 유형",
-    options=(
-        ["DATA_ANALYSIS"]
-        if provider == "LOCAL"
-        else list(TASK_LABELS)
+    options=list(TASK_LABELS),
+    format_func=lambda key: (
+        "자동 선택 (규칙 기반)"
+        if provider == "LOCAL" and key == "AUTO"
+        else TASK_LABELS[key]
     ),
-    format_func=lambda key: TASK_LABELS[key],
     key="task_" + provider
 )
 
@@ -262,7 +396,8 @@ if provider == "LOCAL":
     st.info(
         "Python LOCAL 모드: "
         "자료를 외부 AI API로 전송하지 않습니다. "
-        "웹 서버에서 파일을 처리합니다."
+        "웹 서버에서 파일을 처리합니다. "
+        "생성형 AI 대신 규칙과 Python 계산을 사용합니다."
     )
 
 else:
@@ -328,15 +463,6 @@ if run_button:
 
         st.warning(provider + " API Key를 입력해주세요.")
 
-    elif provider == "LOCAL" and (
-        uploaded is None
-        or not uploaded.name.lower().endswith(
-            (".csv", ".xlsx")
-        )
-    ):
-
-        st.warning("LOCAL 모드는 CSV 또는 XLSX 파일이 필요합니다.")
-
     elif uploaded is not None and uploaded.size > 10 * 1024 * 1024:
 
         st.error("파일 크기는 10MB 이하여야 합니다.")
@@ -349,13 +475,19 @@ if run_button:
 
             with st.spinner("AI가 업무를 처리하고 있습니다..."):
 
-                agent = OfficeAgentV11(
-                    provider=provider,
-                    api_key=api_key,
-                    model=model,
-                    max_retries=max_retries,
-                    allow_fallback=allow_fallback
-                )
+                if provider == "LOCAL":
+
+                    agent = LocalTaskEngineV12()
+
+                else:
+
+                    agent = OfficeAgentV11(
+                        provider=provider,
+                        api_key=api_key,
+                        model=model,
+                        max_retries=max_retries,
+                        allow_fallback=allow_fallback
+                    )
 
                 result = agent.run(
 
@@ -423,7 +555,7 @@ if run_button:
 
         finally:
 
-            if agent is not None:
+            if agent is not None and provider != "LOCAL":
 
                 st.session_state.total_api_calls += agent.api_calls
 
@@ -470,7 +602,11 @@ if result:
 
     else:
 
-        st.success("AI 업무 초안 생성 완료")
+        st.success(
+            "Python 업무 처리 완료"
+            if result.get("provider") == "LOCAL"
+            else "AI 업무 초안 생성 완료"
+        )
 
         a, b, c = st.columns(3)
 
@@ -528,7 +664,7 @@ if result:
             st.markdown(output)
 
             st.info(
-                "본 결과물은 AI 생성 초안입니다. "
+                "본 결과물은 자동 생성된 검토용 초안입니다. "
                 "실제 업무에 사용하기 전에 내용을 검토하세요."
             )
 
@@ -550,18 +686,18 @@ if result:
 
                     x.metric("행 수", stats["rows"])
 
-                    y.metric("결측치", stats["missing_total"])
+                    y.metric("결측치", stats.get("missing_total", stats.get("missing_values", 0)))
 
                     z.metric("중복 행", stats["duplicate_rows"])
 
                     st.write("데이터 미리보기 — 최대 10행")
 
                     st.dataframe(
-                        pd.DataFrame(stats["preview"]),
+                        pd.DataFrame(stats.get("preview", [])),
                         width="stretch"
                     )
 
-                    numeric = stats["numeric_statistics"]
+                    numeric = stats.get("numeric_statistics", [])
 
                     if numeric:
 
@@ -584,7 +720,7 @@ if result:
                         )
 
                         preview = pd.DataFrame(
-                            stats["preview"]
+                            stats.get("preview", [])
                         )
 
                         if column in preview.columns:
@@ -620,7 +756,7 @@ if result:
                     b.metric("결측치", stats["missing_values"])
                     c.metric("중복 행", stats["duplicate_rows"])
 
-                    for analysis in stats["specialized_analysis"]:
+                    for analysis in stats.get("specialized_analysis", []):
 
                         kind = analysis["analysis_type"]
 
@@ -734,24 +870,24 @@ if result:
 
                                     st.bar_chart(chart_data)
 
-                    if stats["numeric_statistics"]:
+                    if stats.get("numeric_statistics", []):
 
                         st.write("심화 수치 통계")
 
                         st.dataframe(
                             pd.DataFrame(
-                                stats["numeric_statistics"]
+                                stats.get("numeric_statistics", [])
                             ),
                             width="stretch"
                         )
 
-                    if stats["correlation"]:
+                    if stats.get("correlation", []):
 
                         st.write("변수 간 상관관계")
 
                         st.dataframe(
                             pd.DataFrame(
-                                stats["correlation"]
+                                stats.get("correlation", [])
                             ),
                             width="stretch"
                         )
@@ -762,61 +898,14 @@ if result:
 
         with download_tab:
 
-            a, b, c, d = st.columns(4)
+            render_v12_downloads(result)
 
-            d.download_button(
-                "JSON 다운로드",
-                data=json.dumps(
-                    result,
-                    ensure_ascii=False,
-                    indent=2,
-                    allow_nan=False
-                ).encode("utf-8"),
-                file_name="AI_Office_Result.json",
-                mime="application/json"
-            )
-
-            a.download_button(
-
-                "TXT 다운로드",
-
-                data=export_txt(output),
-
-                file_name="AI_Office_Result.txt",
-
-                mime="text/plain"
-            )
-
-            b.download_button(
-
-                "Markdown 다운로드",
-
-                data=export_markdown(output),
-
-                file_name="AI_Office_Result.md",
-
-                mime="text/markdown"
-            )
-
-            c.download_button(
-
-                "Word 다운로드",
-
-                data=export_docx(output),
-
-                file_name="AI_Office_Result.docx",
-
-                mime=(
-                    "application/vnd.openxmlformats-"
-                    "officedocument.wordprocessingml.document"
-                )
-            )
 
 
 st.divider()
 
 st.caption(
-    "AI Office Agent V1.1 | "
+    "AI Office Agent V1.2 | "
     "Developed by 인태준 | "
     "Simulation & Draft Only"
 )
