@@ -810,7 +810,7 @@ def export_pdf_v12(result, charts=None):
         rightMargin=40,
         topMargin=45,
         bottomMargin=45,
-        title="AI Office Agent V1.2.2 Report"
+        title="AI Office Agent V1.2.3 Report"
     )
 
     story = []
@@ -893,15 +893,7 @@ def export_pdf_v12(result, charts=None):
 
     if charts:
 
-        story.append(PageBreak())
-        story.append(
-            Paragraph(
-                "분석 그래프",
-                styles["h2"]
-            )
-        )
-
-        for chart in charts:
+        for index, chart in enumerate(charts):
 
             chart_group = [
                 Paragraph(
@@ -909,6 +901,9 @@ def export_pdf_v12(result, charts=None):
                     styles["h3"]
                 )
             ]
+
+            if index == 0:
+                chart_group.insert(0, Paragraph("분석 그래프", styles["h2"]))
 
             image = Image(
                 io.BytesIO(chart["png"])
@@ -962,7 +957,7 @@ def export_pdf_v12(result, charts=None):
         canvas.drawCentredString(
             A4[0] / 2,
             22,
-            f"AI Office Agent V1.2.2 | {doc.page}"
+            f"AI Office Agent V1.2.3 | {doc.page}"
         )
 
         canvas.restoreState()

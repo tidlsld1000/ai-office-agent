@@ -143,7 +143,7 @@ def render_v12_downloads(result):
     except Exception as error:
 
         st.error(
-            "V1.2.2 문서 생성 오류: "
+            "V1.2.3 문서 생성 오류: "
             + type(error).__name__
         )
 
@@ -194,10 +194,10 @@ for name, value in defaults.items():
         st.session_state[name] = value
 
 
-st.title("🤖 AI Office Agent V1.2.2")
+st.title("🤖 AI Office Agent V1.2.3")
 
 st.caption(
-    "V1.2.2 | GPT · Gemini · Python 업무 자동화"
+    "V1.2.3 | GPT · Gemini · Python 업무 자동화"
 )
 
 st.write(
@@ -905,7 +905,7 @@ if result:
 st.divider()
 
 st.caption(
-    "AI Office Agent V1.2.2 | "
+    "AI Office Agent V1.2.3 | "
     "Developed by 인태준 | "
     "Simulation & Draft Only"
 )

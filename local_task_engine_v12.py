@@ -616,6 +616,64 @@ def format_number(value):
     return f"{float(value):,.2f}"
 
 
+
+
+def management_review(analysis, selection=None):
+    """Render only Python-owned facts; AI may prioritize known evidence IDs."""
+    import json
+    sections = []
+    for sheet, result in analysis["sheets"].items():
+        for item in result.get("specialized_analysis", []):
+            if item.get("analysis_type") != "SALES":
+                continue
+            facts = {}
+            months = item.get("by_month", [])
+            mismatch = [r for r in months if r.get("sales_growth_pct") is not None and r.get("profit_growth_pct") is not None and r["sales_growth_pct"] > 0 and r["profit_growth_pct"] < 0]
+            if mismatch:
+                r = min(mismatch, key=lambda r:r["profit_growth_pct"])
+                facts["growth_gap"] = (f"{r['month']} 매출 성장률 {r['sales_growth_pct']:.2f}%, 이익 성장률 {r['profit_growth_pct']:.2f}%: 매출 증가에도 이익이 감소했습니다.", "해당 월의 비용 항목과 판매 구성을 비교 검토하십시오.")
+            ranked = [r for r in item.get("by_department", []) if r.get("profit_margin_pct") is not None]
+            if len(ranked)>1:
+                low=min(ranked,key=lambda r:r["profit_margin_pct"]); high=max(ranked,key=lambda r:r["profit_margin_pct"])
+                if low["profit_margin_pct"] < high["profit_margin_pct"]:
+                    facts["margin_gap"]=(f"{low['department']} 이익률 {low['profit_margin_pct']:.2f}%와 {high['department']} 이익률 {high['profit_margin_pct']:.2f}% 사이에 차이가 있습니다.", "부서별 비용 구조와 상품 구성을 비교하십시오.")
+            declines=[r for r in months if r.get("sales_growth_pct") is not None and r["sales_growth_pct"]<0]
+            if declines:
+                r=min(declines,key=lambda r:r["sales_growth_pct"])
+                facts["sales_decline"]=(f"{r['month']} 매출 성장률 {r['sales_growth_pct']:.2f}%로 전월 대비 감소했습니다.", "매출 감소 월의 주문 및 고객 변동을 점검하십시오.")
+            diff=item.get("target_difference")
+            if diff is not None and diff<0:
+                facts["target_shortfall"]=(f"목표 미달 금액은 {abs(diff):,.2f}입니다(원본 단위).", "목표 대비 실적 차이를 세부 항목별로 점검하십시오.")
+            sections.append((sheet,item,facts))
+    # Strict schema: no arbitrary AI prose or numeric claims are published.
+    allowed={k for _,_,facts in sections for k in facts}
+    order=[]; accepted=False
+    if selection is not None:
+        try:
+            obj=json.loads(selection)
+            ids=obj["priority_ids"]
+            if set(obj)=={"priority_ids"} and isinstance(ids,list) and all(isinstance(k,str) and k in allowed for k in ids) and len(ids)==len(set(ids)) and set(ids)==allowed:
+                order=ids; accepted=True
+        except (ValueError,TypeError,KeyError):
+            pass
+    lines=["## 경영 해석 (검토 필요)", "", "해석 방식: " + ("AI 근거 우선순위 선택 · Python 문장 및 수치 생성" if accepted else "Python 기반 평가 (AI 선택 미사용 또는 검증 실패)")]
+    for sheet,item,facts in sections:
+        keys=([k for k in order if k in facts] if accepted else list(facts))[:3]
+        lines.extend(["",f"### {sheet} 주요 문제점 및 검토 사항"])
+        lines.extend("- "+facts[k][0] for k in keys)
+        if len(keys)<3: lines.append("- 추가 문제점을 확정할 근거가 부족합니다.")
+        lines.extend(["", "### 경영 개선 방안"])
+        lines.extend("- "+facts[k][1] for k in keys)
+        if len(keys)<3: lines.append("- 추가 자료 확보 후 개선 과제를 확정하십시오.")
+        lines.extend(["", "### 종합 평가"])
+        a=item.get("target_achievement_pct"); margin=item.get("profit_margin_pct")
+        if a is not None: lines.append(f"- 목표 달성률: {a:.2f}%.")
+        else: lines.append("- 목표 달성률을 확정할 수 없습니다.")
+        if margin is not None: lines.append(f"- 전체 이익률: {margin:.2f}%.")
+        lines.append("- 관찰된 실적을 바탕으로 검토하되 원인은 추가 자료로 확인하십시오.")
+    return "\n".join(lines), sorted(allowed), accepted
+
+
 def data_report(analysis, *, api_calls=0):
 
     lines = [
@@ -1031,6 +1089,13 @@ class LocalTaskEngineV12:
                 else report_draft(request, reference)
             )
 
+            if advanced is not None and any(
+                item.get("analysis_type") == "SALES"
+                for sheet in advanced["sheets"].values()
+                for item in sheet.get("specialized_analysis", [])
+            ):
+                output += "\n\n" + management_review(advanced)[0]
+
         elif task_type == "DATA_ANALYSIS":
 
             if advanced is None:
@@ -1039,6 +1104,8 @@ class LocalTaskEngineV12:
                 )
 
             output = data_report(advanced)
+            if any(i.get("analysis_type") == "SALES" for sh in advanced["sheets"].values() for i in sh.get("specialized_analysis", [])):
+                output += "\n\n" + management_review(advanced)[0]
 
         task = prepare_task(task_type, request)
 
@@ -1063,7 +1130,7 @@ class LocalTaskEngineV12:
             "advanced_analysis": advanced,
             "local_analysis": True,
             "production_ready": False,
-            "local_engine_version": "1.2.2",
+            "local_engine_version": "1.2.3",
             "generation_method": "RULE_BASED"
         })
 

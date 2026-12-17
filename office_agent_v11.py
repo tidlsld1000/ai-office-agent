@@ -312,18 +312,38 @@ class OfficeAgentV11:
                 for item in sheet.get("specialized_analysis", [])
             )
             if sales_report:
-                instructions += "\n경영 해석과 개선 방안만 작성한다. 숫자, 수치 표, 날짜, 비율을 재작성하지 않는다. 상관관계로 비례 또는 인과관계를 단정하지 않는다."
-            output = self.engine.generate(
-                prompt=prompt["prompt"],
-                system_instruction=instructions
-            )
-            if sales_report:
-                from local_task_engine_v12 import data_report
-                import re
-                # Conservative fallback: never publish unverified numeric AI commentary.
-                if re.search(r"[0-9０-９]", output):
-                    output = "AI 해석에 미검증 숫자가 포함되어 제외했습니다. 비용 구조와 부서별 수익성을 검토하십시오."
-                output = data_report(advanced, api_calls=self.api_calls - before) + "\n\n## AI 경영 해석 (검토 필요)\n\n" + output
+                from local_task_engine_v12 import data_report, management_review
+                _, ids, _ = management_review(advanced)
+                instructions += "\nJSON 객체만 반환한다. priority_ids 배열에 제공된 모든 근거 ID를 중복 없이 중요도 순으로 배열한다. 다른 필드나 설명을 추가하지 않는다."
+                provider_failure = False
+
+                try:
+                    output = self.engine.generate(
+                        prompt=prompt["prompt"] + "\n허용 근거 ID: " + json.dumps(ids),
+                        system_instruction=instructions,
+                        json_mode=True
+                    )
+                except (RuntimeError, ValueError, OSError):
+                    provider_failure = True
+                    output = None
+
+                review, _, _ = management_review(advanced, output)
+
+                if provider_failure:
+                    review += (
+                        "\n\n외부 AI 근거 선택에 실패하여 "
+                        "Python 기반 평가로 대체했습니다."
+                    )
+
+                output = data_report(
+                    advanced,
+                    api_calls=self.api_calls - before
+                ) + "\n\n" + review
+            else:
+                output = self.engine.generate(
+                    prompt=prompt["prompt"],
+                    system_instruction=instructions
+                )
 
         result = prepare_result(
             task,
