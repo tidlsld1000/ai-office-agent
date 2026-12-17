@@ -1,4 +1,4 @@
-# AI Office Agent V1.2
+# AI Office Agent V1.2.1
 
 AI 기반 업무 자동화 및 Python 데이터 분석 프로젝트입니다.
 
@@ -96,3 +96,26 @@ Simulation and Draft Only.
 ## 프로젝트 기획서
 
 [AI Office Agent Proposal](docs/AI_Office_Agent_Proposal.pdf)
+
+
+---
+
+## V1.2.1 업데이트
+
+- PDF 한글 TrueType 글꼴 내장
+- PDF 제목과 그래프 페이지 분리 개선
+- 목표 매출 및 목표 대비 차이 표시
+- 목표 초과·미달 금액 표시
+- 부서별 상세 실적 표 추가
+- 월별 이익 성장률 추가
+- LOCAL 업무 7종 및 문서 5종 유지
+- 외부 AI API 호출 없이 LOCAL 분석 가능
+
+### 검증 상태
+
+- 기존 V1.2.0 자동 검사: 720개 성공
+- PDF 글꼴 복구 검사: 58개 성공
+- 보고서 통합 개선 검사: 109개 성공
+- 개선 PDF 4페이지 시각 검토 완료
+- 실제 V1.2.1 웹 재검증은 배포 이후 진행
+- 실제 운영 및 전체 보안 승인은 별도 검증 필요

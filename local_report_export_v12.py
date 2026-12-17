@@ -9,6 +9,48 @@ from xml.sax.saxutils import escape
 
 import matplotlib
 
+
+
+def _office_embedded_korean_font():
+    from pathlib import Path
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    candidates = [
+        Path("/usr/share/fonts/truetype/nanum/NanumGothic.ttf"),
+        Path("/usr/local/share/fonts/NanumGothic.ttf"),
+        Path("C:/Windows/Fonts/malgun.ttf"),
+    ]
+
+    font_path = next(
+        (p for p in candidates if p.is_file()),
+        None
+    )
+
+    if font_path is None:
+        raise RuntimeError(
+            "PDF 한글 TTF 글꼴을 찾을 수 없습니다."
+        )
+
+    font_name = "OfficeKoreanEmbedded"
+
+    if font_name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(
+            TTFont(font_name, str(font_path))
+        )
+
+    pdfmetrics.registerFontFamily(
+        font_name,
+        normal=font_name,
+        bold=font_name,
+        italic=font_name,
+        boldItalic=font_name
+    )
+
+    return font_name
+
+
+
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
@@ -42,7 +84,7 @@ MAX_CHARTS = 12
 MAX_CHART_ROWS = 24
 MAX_REPORT_CHARS = 200000
 
-PDF_FONT = "HYSMyeongJo-Medium"
+PDF_FONT = "OfficeKoreanEmbedded"
 
 
 def korean_font():
@@ -711,15 +753,15 @@ def export_docx_v12(result, charts=None):
 
 def export_pdf_v12(result, charts=None):
 
+    from reportlab.platypus import KeepTogether
+
     text = render_report_text(result)
 
     charts = charts or []
 
     if PDF_FONT not in pdfmetrics.getRegisteredFontNames():
 
-        pdfmetrics.registerFont(
-            UnicodeCIDFont(PDF_FONT)
-        )
+        _office_embedded_korean_font()
 
     styles = {}
 
@@ -738,7 +780,8 @@ def export_pdf_v12(result, charts=None):
             fontSize=size,
             leading=leading,
             spaceAfter=6,
-            wordWrap="CJK"
+            wordWrap="CJK",
+            keepWithNext=name in ("h1", "h2", "h3")
         )
 
     buffer = io.BytesIO()
@@ -750,7 +793,7 @@ def export_pdf_v12(result, charts=None):
         rightMargin=40,
         topMargin=45,
         bottomMargin=45,
-        title="AI Office Agent V1.2 Report"
+        title="AI Office Agent V1.2.1 Report"
     )
 
     story = []
@@ -842,12 +885,12 @@ def export_pdf_v12(result, charts=None):
 
         for chart in charts:
 
-            story.append(
+            chart_group = [
                 Paragraph(
                     escape(chart["title"]),
                     styles["h3"]
                 )
-            )
+            ]
 
             image = Image(
                 io.BytesIO(chart["png"])
@@ -866,20 +909,24 @@ def export_pdf_v12(result, charts=None):
                 image.imageHeight * scale
             )
 
-            story.append(image)
+            chart_group.append(image)
 
             note = chart_note(chart)
 
             if note:
 
-                story.append(
+                chart_group.append(
                     Paragraph(
                         escape(note),
                         styles["text"]
                     )
                 )
 
-            story.append(Spacer(1, 12))
+            chart_group.append(Spacer(1, 12))
+
+            story.append(
+                KeepTogether(chart_group)
+            )
 
     story.append(
         Paragraph(
@@ -897,7 +944,7 @@ def export_pdf_v12(result, charts=None):
         canvas.drawCentredString(
             A4[0] / 2,
             22,
-            f"AI Office Agent V1.2 | {doc.page}"
+            f"AI Office Agent V1.2.1 | {doc.page}"
         )
 
         canvas.restoreState()

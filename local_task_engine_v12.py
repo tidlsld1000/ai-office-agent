@@ -644,6 +644,8 @@ def data_report(analysis):
                     ("전체 매출", "total_sales", ""),
                     ("전체 비용", "total_cost", ""),
                     ("전체 이익", "total_profit", ""),
+                    ("목표 매출", "total_target", ""),
+                    ("목표 대비 차이", "target_difference", ""),
                     ("이익률", "profit_margin_pct", "%"),
                     ("목표 달성률", "target_achievement_pct", "%")
                 ]
@@ -675,6 +677,36 @@ def data_report(analysis):
                         f"- 최고 매출 부서: {best['department']}"
                     ])
 
+                if departments:
+
+                    lines.extend([
+                        "",
+                        "| 부서 | 매출 | 비용 | 이익 | 이익률 |",
+                        "|---|---:|---:|---:|---:|"
+                    ])
+
+                    for row in departments:
+
+                        department = str(
+                            row.get("department", "-")
+                        ).replace("|", "/").replace("\\n", " ")
+
+                        margin = row.get("profit_margin_pct")
+
+                        margin_text = (
+                            f"{margin:.2f}%"
+                            if margin is not None
+                            else "-"
+                        )
+
+                        lines.append(
+                            f"| {department} | "
+                            f"{format_number(row.get('sales'))} | "
+                            f"{format_number(row.get('cost'))} | "
+                            f"{format_number(row.get('profit'))} | "
+                            f"{margin_text} |"
+                        )
+
                 monthly = item.get("by_month", [])
 
                 if monthly:
@@ -682,13 +714,21 @@ def data_report(analysis):
                     lines.extend([
                         "",
                         "### 월별 실적",
-                        "| 월 | 매출 | 비용 | 이익 | 매출 성장률 |",
-                        "|---|---:|---:|---:|---:|"
+                        "| 월 | 매출 | 비용 | 이익 | 매출 성장률 | 이익 성장률 |",
+                        "|---|---:|---:|---:|---:|---:|"
                     ])
 
                     for row in monthly:
 
                         growth = row.get("sales_growth_pct")
+
+                        profit_growth = row.get("profit_growth_pct")
+
+                        profit_growth_text = (
+                            f"{profit_growth:.2f}%"
+                            if profit_growth is not None
+                            else "-"
+                        )
 
                         growth_text = (
                             f"{growth:.2f}%"
@@ -701,7 +741,8 @@ def data_report(analysis):
                             f"{format_number(row.get('sales'))} | "
                             f"{format_number(row.get('cost'))} | "
                             f"{format_number(row.get('profit'))} | "
-                            f"{growth_text} |"
+                            f"{growth_text} | "
+                            f"{profit_growth_text} |"
                         )
 
                 achievement = item.get(
@@ -712,6 +753,25 @@ def data_report(analysis):
                     "",
                     "### 성과 평가 및 검토 권고"
                 ])
+
+                difference = item.get("target_difference")
+
+                if difference is not None:
+
+                    if difference > 0:
+                        lines.append(
+                            "- 목표 초과 달성 금액: "
+                            + format_number(difference)
+                        )
+
+                    elif difference < 0:
+                        lines.append(
+                            "- 목표 미달 금액: "
+                            + format_number(abs(difference))
+                        )
+
+                    else:
+                        lines.append("- 목표 매출과 실제 매출 일치")
 
                 if achievement is not None:
 
@@ -990,7 +1050,7 @@ class LocalTaskEngineV12:
             "advanced_analysis": advanced,
             "local_analysis": True,
             "production_ready": False,
-            "local_engine_version": "1.2.0",
+            "local_engine_version": "1.2.1",
             "generation_method": "RULE_BASED"
         })
 

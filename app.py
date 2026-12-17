@@ -194,7 +194,7 @@ for name, value in defaults.items():
         st.session_state[name] = value
 
 
-st.title("🤖 AI Office Agent V1.2")
+st.title("🤖 AI Office Agent V1.2.1")
 
 st.caption(
     "V1.2 | GPT · Gemini · Python 업무 자동화"
@@ -905,7 +905,7 @@ if result:
 st.divider()
 
 st.caption(
-    "AI Office Agent V1.2 | "
+    "AI Office Agent V1.2.1 | "
     "Developed by 인태준 | "
     "Simulation & Draft Only"
 )

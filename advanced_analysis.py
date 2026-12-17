@@ -141,9 +141,17 @@ def analyze_sales(df):
 
         metrics.append("target")
 
+        total_target = valid["target"].sum()
+
+        result["total_target"] = number(total_target)
+
+        result["target_difference"] = number(
+            total_sales - total_target
+        )
+
         result["target_achievement_pct"] = ratio(
             total_sales,
-            valid["target"].sum()
+            total_target
         )
 
     for key in ["department", "month"]:
