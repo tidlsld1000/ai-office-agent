@@ -23,57 +23,8 @@ def read_advanced_data(
     initial_balance=None
 ):
 
-    validate_file(filename, raw)
-
-    extension = Path(filename).suffix.lower()
-
-    if extension == ".csv":
-
-        from office_tools import decode_text
-
-        frame = pd.read_csv(
-            io.StringIO(decode_text(raw)),
-            nrows=50001
-        )
-
-        frames = {"CSV": frame}
-
-    elif extension == ".xlsx":
-
-        frames = {}
-
-        with pd.ExcelFile(
-            io.BytesIO(raw),
-            engine="openpyxl"
-        ) as workbook:
-
-            if len(workbook.sheet_names) > 10:
-                raise ValueError("최대 10개 시트 지원")
-
-            for name in workbook.sheet_names:
-
-                frames[name] = workbook.parse(
-                    name,
-                    nrows=50001
-                )
-
-    else:
-
-        raise ValueError(
-            "심화 데이터 분석은 CSV와 XLSX 지원"
-        )
-
-    return {
-        "filename": filename,
-        "sheet_count": len(frames),
-        "sheets": {
-            name: advanced_analyze(
-                frame,
-                initial_balance=initial_balance
-            )
-            for name, frame in frames.items()
-        }
-    }
+    from local_task_engine_v12 import analyze_dataset
+    return analyze_dataset(filename, raw, initial_balance)
 
 
 class OfficeAgentV11:
@@ -355,10 +306,24 @@ class OfficeAgentV11:
                 "계산 기준과 데이터 한계를 명시한다."
             )
 
+            sales_report = advanced is not None and task_type in ("REPORT_DRAFT", "DATA_ANALYSIS") and any(
+                item.get("analysis_type") == "SALES"
+                for sheet in advanced["sheets"].values()
+                for item in sheet.get("specialized_analysis", [])
+            )
+            if sales_report:
+                instructions += "\n경영 해석과 개선 방안만 작성한다. 숫자, 수치 표, 날짜, 비율을 재작성하지 않는다. 상관관계로 비례 또는 인과관계를 단정하지 않는다."
             output = self.engine.generate(
                 prompt=prompt["prompt"],
                 system_instruction=instructions
             )
+            if sales_report:
+                from local_task_engine_v12 import data_report
+                import re
+                # Conservative fallback: never publish unverified numeric AI commentary.
+                if re.search(r"[0-9０-９]", output):
+                    output = "AI 해석에 미검증 숫자가 포함되어 제외했습니다. 비용 구조와 부서별 수익성을 검토하십시오."
+                output = data_report(advanced, api_calls=self.api_calls - before) + "\n\n## AI 경영 해석 (검토 필요)\n\n" + output
 
         result = prepare_result(
             task,

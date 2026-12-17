@@ -543,7 +543,15 @@ def analyze_dataframe_v12(frame, initial_balance=None):
         initial_balance=initial_balance
     )
 
-    return add_sales_metrics(result)
+    result = add_sales_metrics(result)
+    for item in result.get("specialized_analysis", []):
+        if item.get("analysis_type") == "SALES":
+            # Only label currency when both source monetary columns explicitly agree.
+            cols = [str(c) for c in frame.columns]
+            sales = [c for c in cols if "매출" in c and "목표" not in c]
+            costs = [c for c in cols if "비용" in c or "원가" in c]
+            item["amount_unit"] = "만원" if len(sales)==len(costs)==1 and all("만원" in c for c in sales+costs) else None
+    return result
 
 
 def analyze_dataset(
@@ -608,7 +616,7 @@ def format_number(value):
     return f"{float(value):,.2f}"
 
 
-def data_report(analysis):
+def data_report(analysis, *, api_calls=0):
 
     lines = [
         "# 데이터 분석 보고서",
@@ -674,10 +682,15 @@ def data_report(analysis):
                     lines.extend([
                         "",
                         "### 부서별 성과",
-                        f"- 최고 매출 부서: {best['department']}"
+                        "- 최고 매출 부서: " + ", ".join(str(row["department"]) for row in departments if row["sales"] == best["sales"])
                     ])
 
                 if departments:
+                    ranked = [r for r in departments if r.get("profit_margin_pct") is not None]
+                    if ranked:
+                        best_margin = max(ranked, key=lambda r: r["profit_margin_pct"])
+                        names = ", ".join(str(row["department"]) for row in ranked if row["profit_margin_pct"] == best_margin["profit_margin_pct"])
+                        lines.append(f"- 최고 이익률 부서: {names} ({best_margin['profit_margin_pct']:.2f}%)")
 
                     lines.extend([
                         "",
@@ -831,7 +844,7 @@ def data_report(analysis):
         "- 분석 결과는 원본 자료의 정확성에 의존합니다.",
         "- 규칙 기반 평가이며 담당자의 검토가 필요합니다.",
         "",
-        "외부 AI API 호출: 0회"
+        f"외부 AI API 호출: {api_calls}회"
     ])
 
     return "\n".join(lines)
@@ -1050,7 +1063,7 @@ class LocalTaskEngineV12:
             "advanced_analysis": advanced,
             "local_analysis": True,
             "production_ready": False,
-            "local_engine_version": "1.2.1",
+            "local_engine_version": "1.2.2",
             "generation_method": "RULE_BASED"
         })
 

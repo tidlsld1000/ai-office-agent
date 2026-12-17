@@ -362,7 +362,7 @@ def generate_charts(result):
                 add(
                     sheet,
                     "monthly_sales",
-                    "월별 경영 실적" if korean
+                    ("월별 경영 실적" + (" (만원)" if item.get("amount_unit") == "만원" else "")) if korean
                     else "Monthly performance",
                     item.get("by_month", []),
                     "month",
@@ -373,7 +373,7 @@ def generate_charts(result):
                 add(
                     sheet,
                     "department_sales",
-                    "부서별 경영 실적" if korean
+                    ("부서별 경영 실적" + (" (만원)" if item.get("amount_unit") == "만원" else "")) if korean
                     else "Department performance",
                     item.get("by_department", []),
                     "department",
@@ -657,6 +657,26 @@ def chart_note(chart):
     return " / ".join(notes)
 
 
+def inline_parts(value):
+    for part in re.split(r"(\*\*[^*\n]+\*\*|`[^`\n]+`)", str(value)):
+        if part.startswith("**") and part.endswith("**"):
+            yield part[2:-2], True
+        elif part.startswith("`") and part.endswith("`"):
+            yield part[1:-1], False
+        else:
+            yield part, False
+
+
+def pdf_inline(value):
+    return "".join("<b>" + escape(t) + "</b>" if bold else escape(t) for t, bold in inline_parts(value))
+
+
+def word_inline(paragraph, value):
+    for text, bold in inline_parts(value):
+        paragraph.add_run(text).bold = bold
+    return paragraph
+
+
 def export_docx_v12(result, charts=None):
 
     text = render_report_text(result)
@@ -691,10 +711,7 @@ def export_docx_v12(result, charts=None):
 
         elif kind == "bullet":
 
-            document.add_paragraph(
-                content,
-                style="List Bullet"
-            )
+            word_inline(document.add_paragraph(style="List Bullet"), content)
 
         elif kind == "table":
 
@@ -710,11 +727,11 @@ def export_docx_v12(result, charts=None):
                 cells = table.add_row().cells
 
                 for cell, value in zip(cells, row):
-                    cell.text = value
+                    word_inline(cell.paragraphs[0], value)
 
         else:
 
-            document.add_paragraph(content)
+            word_inline(document.add_paragraph(), content)
 
     if charts:
 
@@ -753,7 +770,7 @@ def export_docx_v12(result, charts=None):
 
 def export_pdf_v12(result, charts=None):
 
-    from reportlab.platypus import KeepTogether
+    from reportlab.platypus import KeepTogether, PageBreak
 
     text = render_report_text(result)
 
@@ -793,7 +810,7 @@ def export_pdf_v12(result, charts=None):
         rightMargin=40,
         topMargin=45,
         bottomMargin=45,
-        title="AI Office Agent V1.2.1 Report"
+        title="AI Office Agent V1.2.2 Report"
     )
 
     story = []
@@ -805,7 +822,7 @@ def export_pdf_v12(result, charts=None):
             rows = [
                 [
                     Paragraph(
-                        escape(str(cell)),
+                        pdf_inline(cell),
                         styles["table"]
                     )
                     for cell in row
@@ -869,13 +886,14 @@ def export_pdf_v12(result, charts=None):
 
             story.append(
                 Paragraph(
-                    escape(value),
+                    pdf_inline(value),
                     styles[kind]
                 )
             )
 
     if charts:
 
+        story.append(PageBreak())
         story.append(
             Paragraph(
                 "분석 그래프",
@@ -944,7 +962,7 @@ def export_pdf_v12(result, charts=None):
         canvas.drawCentredString(
             A4[0] / 2,
             22,
-            f"AI Office Agent V1.2.1 | {doc.page}"
+            f"AI Office Agent V1.2.2 | {doc.page}"
         )
 
         canvas.restoreState()
